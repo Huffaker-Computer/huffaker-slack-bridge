@@ -1,0 +1,31 @@
+# Huffaker Slack Bridge — distributable Slack app manifest.
+# Create the app at https://api.slack.com/apps -> "Create from manifest"
+# and paste this file. Replace the placeholder name/description if you
+# like; do NOT put tokens in this file.
+# Minimum necessary scopes only. search:read is intentionally omitted:
+# search_messages degrades to a structured "search_unavailable" error
+# when the scope is absent (see docs/INTEGRATIONS.md).
+display_information:
+  name: Huffaker Slack Bridge
+  description: Bridges Gemini Chat to Slack via MCP so Gemini can read and reply in authorized channels.
+  background_color: "#4A154B"
+features:
+  bot_user:
+    display_name: Gemini Bridge
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - channels:read
+      - groups:read
+      - channels:history
+      - groups:history
+      - chat:write
+      - chat:write.public
+      - users:read
+      - app_mentions:read
+      - connections:write
+settings:
+  socket_mode_enabled: true
+  org_deploy_enabled: false
+  token_rotation_enabled: false

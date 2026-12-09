@@ -2,6 +2,14 @@
 .env
 .env.*
 !.env.example
+AGENTS.md
+
+# Local operational state
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+data/
 
 # Python
 __pycache__/
