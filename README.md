@@ -1,7 +1,7 @@
 # Huffaker Slack Bridge
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![CI](https://github.com/tylerhuffaker2-EH/huffaker-slack-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/tylerhuffaker2-EH/huffaker-slack-bridge/actions/workflows/ci.yml)
+[![CI](https://github.com/Huffaker-Computer/huffaker-slack-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Huffaker-Computer/huffaker-slack-bridge/actions/workflows/ci.yml)
 
 A public bridge connecting **Gemini (chat)** to **Slack** via **MCP**
 (Model Context Protocol).
@@ -38,7 +38,7 @@ flowchart LR
 ## Quick start
 
 ```bash
-git clone https://github.com/tylerhuffaker2-EH/huffaker-slack-bridge.git
+git clone https://github.com/Huffaker-Computer/huffaker-slack-bridge.git
 cd huffaker-slack-bridge
 python3 -m venv .venv
 source .venv/bin/activate
