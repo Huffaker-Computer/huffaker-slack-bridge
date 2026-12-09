@@ -1,0 +1,24 @@
+services:
+  bridge:
+    build: .
+    # stdio is the default transport; override command for HTTP:
+    # command: ["huffaker-slack-bridge", "serve", "--transport", "http"]
+    environment:
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      SLACK_ALLOWED_CHANNELS: ${SLACK_ALLOWED_CHANNELS:-}
+      BRIDGE_ENABLED: ${BRIDGE_ENABLED:-true}
+      MCP_HTTP_ENABLED: ${MCP_HTTP_ENABLED:-false}
+      MCP_AUTH_MODE: ${MCP_AUTH_MODE:-oauth}
+      MCP_PUBLIC_BASE_URL: ${MCP_PUBLIC_BASE_URL:-}
+      MCP_BEARER_TOKEN: ${MCP_BEARER_TOKEN:-}
+    volumes:
+      - bridge-data:/data
+    # Minimal exposure: loopback only. Terminate TLS at your tunnel /
+    # reverse proxy and set MCP_PUBLIC_BASE_URL (see docs/DEPLOYMENT.md).
+    # Never publish unauthenticated.
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  bridge-data:

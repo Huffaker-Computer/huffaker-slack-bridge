@@ -1,0 +1,22 @@
+Huffaker Slack Bridge
+Copyright 2026 Tyler Huffaker
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+This is independently developed software. It is not affiliated with,
+endorsed by, or sponsored by Slack Technologies, Google, OpenAI, or
+GitHub. "Slack", "Gemini", "ChatGPT", and other product names are
+trademarks of their respective owners, used here only to describe
+interoperability.
+
+Third-party dependencies are listed in THIRD_PARTY_LICENSES.md.
