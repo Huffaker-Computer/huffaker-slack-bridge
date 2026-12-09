@@ -73,6 +73,11 @@ class Config:
     # credential entry in Gemini ("Advanced features").
     mcp_oauth_client_id: str = ""
     mcp_oauth_client_secret: str = ""
+    # Diagnostic liveness route (/healthz) on the MCP HTTP app.
+    # Default OFF: the public listener (e.g. behind Tailscale Funnel)
+    # must expose only /mcp + OAuth routes. Enable only when the HTTP
+    # app is reachable solely via loopback / private Serve.
+    mcp_healthz_enabled: bool = False
     log_level: str = "INFO"
 
     @classmethod
@@ -106,6 +111,7 @@ class Config:
             ),
             mcp_oauth_client_id=os.environ.get("MCP_OAUTH_CLIENT_ID", ""),
             mcp_oauth_client_secret=os.environ.get("MCP_OAUTH_CLIENT_SECRET", ""),
+            mcp_healthz_enabled=_bool("MCP_HEALTHZ_ENABLED", False),
             log_level=os.environ.get("BRIDGE_LOG_LEVEL", "INFO"),
         )
 

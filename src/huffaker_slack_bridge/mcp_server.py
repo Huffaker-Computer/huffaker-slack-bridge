@@ -177,17 +177,46 @@ def build_mcp_server(service: BridgeService, config: Config, oauth_provider=None
         """List known conversation participants (humans and AI adapters)."""
         return _guard(service.get_participants)
 
-    # Liveness route for container healthchecks / Tailscale Serve
-    # diagnostics. Deliberately minimal: no config, no channel data,
-    # no credentials. Keep this route tailnet-private in deployments
-    # (see docs/TAILSCALE.md) — Funnel should expose only /mcp + OAuth.
-    @app.custom_route("/healthz", methods=["GET"])
-    async def healthz(request):  # noqa: ANN001 - Starlette request
-        from starlette.responses import JSONResponse
+    # Diagnostic liveness route — OFF by default. The public HTTP
+    # listener (e.g. behind Tailscale Funnel) must expose only /mcp +
+    # OAuth routes; /healthz is registered only when the operator
+    # explicitly enables it for a loopback/private-Serve deployment
+    # (MCP_HEALTHZ_ENABLED=true). Container healthchecks do not need
+    # it: they probe the protected-resource metadata route instead
+    # (see healthcheck.py). See docs/TAILSCALE.md route scoping.
+    if config.mcp_healthz_enabled:
+        @app.custom_route("/healthz", methods=["GET"])
+        async def healthz(request):  # noqa: ANN001 - Starlette request
+            from starlette.responses import JSONResponse
 
-        return JSONResponse({"status": "ok"})
+            return JSONResponse({"status": "ok"})
 
     return app
+
+
+# Public route allowlist for the Streamable HTTP listener. Anything
+# not listed here must never be reachable through the public
+# (Funnel/proxy) listener. OAuth discovery routes are public by
+# design (metadata only); /mcp itself requires a valid bearer token.
+PUBLIC_HTTP_PATHS = frozenset({
+    "/mcp",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/authorize",
+    "/token",
+    "/register",
+    "/revoke",
+})
+
+
+def public_route_paths(app) -> set[str]:
+    """Return the concrete paths served by a built FastMCP HTTP app."""
+    starlette_app = app.streamable_http_app()
+    return {
+        getattr(route, "path", "")
+        for route in starlette_app.routes
+        if getattr(route, "path", "")
+    }
 
 
 def create_service(config: Config, storage: Storage | None = None):

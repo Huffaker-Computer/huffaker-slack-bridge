@@ -25,3 +25,92 @@ jobs:
         run: python -m compileall -q src tests
       - name: Test
         run: python -m pytest -q
+
+  docker:
+    name: Docker build + smoke (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+          - platform: linux/arm64
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up QEMU (arm64 emulation)
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build image (${{ matrix.platform }})
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: true
+          tags: huffaker-slack-bridge:ci-${{ matrix.arch }}
+          cache-from: type=gha,scope=ci-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=ci-${{ matrix.arch }}
+      - name: Smoke test — non-root, read-only, health, persistence
+        run: |
+          set -euo pipefail
+          IMG="huffaker-slack-bridge:ci-${{ matrix.arch }}"
+          VOL="hsb-smoke-${{ matrix.arch }}-$$"
+          # 1. Runs as non-root uid 10001 (bridge), not root.
+          WHO=$(docker run --rm --entrypoint id "$IMG" -u)
+          echo "container uid: $WHO"
+          test "$WHO" = "10001"
+          # 2. Read-only rootfs: writes outside /data must fail.
+          if docker run --rm --read-only --tmpfs /tmp "$IMG" \
+               python -c "open('/app/should-fail.txt','w').write('x')" 2>/dev/null; then
+            echo "FAIL: read-only rootfs allowed a write outside /data"; exit 1
+          fi
+          echo "read-only rootfs: OK"
+          # 3. HTTP transport starts fail-closed without auth config.
+          set +e
+          docker run --rm "$IMG" huffaker-slack-bridge serve --transport http >/tmp/hsb-failclosed.log 2>&1
+          RC=$?
+          set -e
+          test "$RC" = "2"
+          echo "fail-closed startup (exit 2): OK"
+          # 4. Authenticated HTTP server becomes healthy and serves discovery.
+          docker volume create "$VOL" >/dev/null
+          docker run -d --name hsb-smoke --read-only --tmpfs /tmp:size=64m \
+            -v "$VOL":/data -p 127.0.0.1:18000:8000 \
+            -e SLACK_BOT_TOKEN=xoxb-fake-ci -e SLACK_APP_TOKEN=xapp-fake-ci \
+            -e SLACK_ALLOWED_CHANNELS=C0123ABC \
+            -e MCP_HTTP_ENABLED=true -e MCP_AUTH_MODE=oauth \
+            -e MCP_PUBLIC_BASE_URL=http://127.0.0.1:18000 \
+            "$IMG" huffaker-slack-bridge serve --transport http
+          trap 'docker rm -f hsb-smoke >/dev/null 2>&1 || true; docker volume rm "$VOL" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/.well-known/oauth-authorization-server >/tmp/hsb-discovery.json 2>/dev/null; then
+              break
+            fi
+            sleep 2
+            if [ "$i" = "30" ]; then echo "FAIL: server never became ready"; docker logs hsb-smoke; exit 1; fi
+          done
+          python3 -c "import json; d=json.load(open('/tmp/hsb-discovery.json')); assert d['registration_endpoint'].endswith('/register'); assert 'code' in d['response_types_supported']; print('discovery: OK')"
+          # 5. Public listener must NOT expose diagnostic routes.
+          for p in /healthz /health /docs /openapi.json /slack/events; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18000$p" || true)
+            test "$CODE" = "404" || { echo "FAIL: $p returned $CODE (expected 404)"; exit 1; }
+          done
+          echo "public route lockdown: OK"
+          # 6. Unauthenticated MCP initialize is rejected (401).
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18000/mcp \
+            -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"0"}}}')
+          test "$CODE" = "401" || { echo "FAIL: unauthenticated /mcp returned $CODE"; exit 1; }
+          echo "unauthenticated /mcp rejected: OK"
+          # 7. Healthcheck probe passes inside the container.
+          docker exec hsb-smoke python -m huffaker_slack_bridge.healthcheck
+          echo "in-container healthcheck: OK"
+          # 8. Persistent storage: DB file exists on the volume after startup.
+          docker exec hsb-smoke python -c "import os; assert os.path.exists('/data/huffaker_slack_bridge.db'), 'db missing'; print('persistent volume: OK')"
+          docker logs hsb-smoke | tail -5

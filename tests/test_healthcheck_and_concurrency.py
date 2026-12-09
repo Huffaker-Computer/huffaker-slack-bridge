@@ -22,12 +22,27 @@ def test_healthcheck_module_imports_and_fails_closed(monkeypatch):
 
 
 def test_healthz_route_registered(service, config):
+    # /healthz is opt-in (MCP_HEALTHZ_ENABLED) for loopback/private
+    # deployments only; it must NOT appear on the public listener by
+    # default. See test_public_routing.py for the allowlist contract.
+    from huffaker_slack_bridge.config import Config as Cfg
     from huffaker_slack_bridge.mcp_server import build_mcp_server
 
     app = build_mcp_server(service, config)
     starlette_app = app.streamable_http_app()
     paths = [getattr(r, "path", "") for r in starlette_app.routes]
-    assert "/healthz" in paths
+    assert "/healthz" not in paths
+
+    enabled = Cfg(
+        slack_bot_token=config.slack_bot_token,
+        slack_app_token=config.slack_app_token,
+        slack_allowed_channels=config.slack_allowed_channels,
+        bot_user_id=config.bot_user_id,
+        mcp_healthz_enabled=True,
+    )
+    app2 = build_mcp_server(service, enabled)
+    paths2 = [getattr(r, "path", "") for r in app2.streamable_http_app().routes]
+    assert "/healthz" in paths2
 
 
 def test_concurrent_duplicate_posts_deliver_once(service, fake_api):

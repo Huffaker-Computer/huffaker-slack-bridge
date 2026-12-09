@@ -34,7 +34,13 @@ Production posture (see `docker-compose.yml`):
 
 - Multi-stage image (`python:3.13-slim`, builds on Linux **amd64 and
   arm64**), non-root user `bridge` (uid 10001), no compiler toolchain
-  in the runtime stage.
+  in the runtime stage. The builder stage runs `pip wheel`; the
+  runtime stage installs the resulting wheel file
+  (`pip install --no-index --find-links /wheels /wheels/*.whl`) — it
+  has no source tree, so `pip install .` there would fail. CI builds
+  both architectures and smoke-tests startup, non-root execution,
+  read-only rootfs, health, route lockdown, and volume persistence
+  (`.github/workflows/ci.yml`, `docker` job).
 - **Read-only root filesystem** (`read_only: true`); the only writable
   paths are the `/data` volume (SQLite) and a 64 MB `/tmp` tmpfs.
 - SQLite persists in the named volume `huffaker-slack-bridge-data`.

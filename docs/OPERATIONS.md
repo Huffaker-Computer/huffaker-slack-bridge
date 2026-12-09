@@ -88,9 +88,9 @@ the operational database**; take a backup first if you might want it.
 ```bash
 docker compose ps                 # health status (healthy/unhealthy)
 docker compose logs --tail=100 bridge
-curl -fsS http://127.0.0.1:8000/healthz   # liveness (loopback/Serve only)
+curl -fsS http://127.0.0.1:8000/.well-known/oauth-protected-resource/mcp   # liveness (loopback/Serve only)
 ```
 
-An `unhealthy` container with a working `/healthz` usually means the
+An `unhealthy` container whose protected-resource route still responds usually means the
 OAuth public URL is misconfigured; check `MCP_PUBLIC_BASE_URL`
 against the actual public origin (see `docs/TAILSCALE.md`).

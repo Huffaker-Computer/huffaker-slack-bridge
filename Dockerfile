@@ -25,14 +25,19 @@ RUN groupadd --system --gid 10001 bridge \
 
 WORKDIR /app
 COPY --from=builder /wheels /wheels
-RUN pip install --no-index --find-links /wheels . && rm -rf /wheels
+# Install the application wheel built in the builder stage. The runtime
+# stage intentionally has no source tree, so `pip install .` would fail;
+# install the wheel file(s) from /wheels instead (deps resolve from the
+# same wheel dir via --find-links, no network needed at install time
+# beyond the builder's wheel build).
+RUN pip install --no-index --find-links /wheels /wheels/*.whl && rm -rf /wheels
 
 USER bridge
 VOLUME ["/data"]
 EXPOSE 8000
 
 # Liveness probe: hits the unauthenticated protected-resource route
-# (or /healthz) — no Slack credentials needed. See healthcheck.py.
+# — no Slack credentials needed. See healthcheck.py.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["python", "-m", "huffaker_slack_bridge.healthcheck"]
 

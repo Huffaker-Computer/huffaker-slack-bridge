@@ -18,7 +18,7 @@ Verified against official Tailscale documentation (Jan 2026):
 | --- | --- | --- |
 | Reachable from | Devices/users **in your tailnet only** | **Anyone on the public internet** |
 | Identity headers | Yes (`Tailscale-User-Login`, …) for tailnet traffic | No — public traffic carries no identity |
-| Use for this bridge | Diagnostics, local MCP clients on your tailnet, `/healthz` | Gemini Chat (needs public HTTPS) |
+| Use for this bridge | Diagnostics, local MCP clients on your tailnet | Gemini Chat (needs public HTTPS) |
 | Ports | Any (HTTPS certs required) | **443, 8443, or 10000 only** |
 | TLS | Terminated by Tailscale, valid cert for `*.ts.net` name | Same; TLS-only, end-to-end encrypted via relay |
 
@@ -69,7 +69,7 @@ docker compose up -d --build
 
 # 2. Private diagnostics via Serve (tailnet only, different port)
 tailscale serve --bg --https=8443 http://127.0.0.1:8000
-#    -> https://<device>.<tailnet>.ts.net:8443/healthz  (tailnet only)
+#    -> https://<device>.<tailnet>.ts.net:8443/.well-known/oauth-protected-resource/mcp  (tailnet only)
 
 # 3. Public MCP + OAuth via Funnel (port 443)
 tailscale funnel --bg --https=443 http://127.0.0.1:8000
@@ -98,14 +98,18 @@ authentication is the boundary. Routes on the MCP HTTP app:
 | `/.well-known/oauth-authorization-server` | Yes — required for discovery | Public by design (metadata only) |
 | `/.well-known/oauth-protected-resource/mcp` | Yes — required for discovery | Public by design (metadata only) |
 | `/authorize`, `/token`, `/register`, `/revoke` | Yes — required for the OAuth flow | PKCE + client secret; codes single-use |
-| `/healthz` | Reachable, but **keep diagnostics on Serve** | None (liveness only, no data) |
+| `/healthz` | **Not registered by default** (`MCP_HEALTHZ_ENABLED=true` opts in for loopback/Serve-only deployments) | None (liveness only, no data) |
 
-`/healthz` returns only `{"status": "ok"}` — no config, channels, or
-credentials — but operational hygiene says diagnostics belong on the
-private Serve port (8443 above), not the public Funnel port. There
-is no admin/debug route on the MCP app; the FastAPI `/health` +
-`/slack/events` app (`http_app.py`) is a separate optional process
-and should stay loopback/Serve-only if you run it.
+`/healthz` is **not registered unless `MCP_HEALTHZ_ENABLED=true`**,
+and even then it returns only `{"status": "ok"}` — no config,
+channels, or credentials. The public listener's route inventory is
+allowlist-tested (`PUBLIC_HTTP_PATHS` in `mcp_server.py`): only
+`/mcp` and the OAuth routes above may exist on it. Diagnostics
+belong on the private Serve port (8443 above), not the public
+Funnel port. There is no admin/debug route on the MCP app; the
+FastAPI `/health` + `/slack/events` app (`http_app.py`) is a
+separate optional process and should stay loopback/Serve-only if
+you run it.
 
 ## Disable public access immediately
 
