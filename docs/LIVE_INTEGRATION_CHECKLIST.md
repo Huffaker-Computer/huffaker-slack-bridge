@@ -101,7 +101,7 @@ Pick one (documented, **not** started by this project):
 | Option | Command sketch | Notes |
 | --- | --- | --- |
 | Cloudflare Tunnel | `cloudflared tunnel --url http://127.0.0.1:8000` | Free; needs a Cloudflare account + domain for a stable hostname |
-| Tailscale Funnel | `tailscale funnel 8000` | Free for personal tailnets; `*.ts.net` hostname |
+| **Tailscale Funnel (recommended)** | `tailscale funnel --bg --https=443 http://127.0.0.1:8000` | Free, all plans; ports 443/8443/10000 only; Serve (private) vs Funnel (public) + disable steps: `docs/TAILSCALE.md` |
 | ngrok | `ngrok http 8000` | Free tier URL rotates per restart — re-link Gemini each time |
 
 Then set `MCP_PUBLIC_BASE_URL=https://<your-public-host>` and restart

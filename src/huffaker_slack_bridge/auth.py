@@ -61,9 +61,12 @@ class BearerTokenVerifier:
 def authenticate_bearer(config: Config, authorization_header: str | None) -> Principal:
     if not config.mcp_bearer_token:
         raise AuthError("auth_not_configured", "Remote MCP authentication is not configured.")
-    if not authorization_header or not authorization_header.lower().startswith("bearer "):
+    if not authorization_header:
         raise AuthError("invalid_authentication", "Missing or malformed Authorization header.")
-    presented = authorization_header.split(None, 1)[1].strip()
+    parts = authorization_header.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1]:
+        raise AuthError("invalid_authentication", "Missing or malformed Authorization header.")
+    presented = parts[1]
     expected = hashlib.sha256(config.mcp_bearer_token.encode()).digest()
     candidate = hashlib.sha256(presented.encode()).digest()
     if not hmac.compare_digest(candidate, expected):

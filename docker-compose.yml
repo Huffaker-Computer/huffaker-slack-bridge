@@ -1,24 +1,73 @@
+# Huffaker Slack Bridge — production Compose configuration.
+#
+# Security posture:
+# - Non-root user (image USER bridge, uid 10001)
+# - Read-only root filesystem; only /data (volume) and /tmp (tmpfs) writable
+# - No Docker socket, no host filesystem mounts
+# - MCP port bound to host loopback only (127.0.0.1) by default;
+#   Tailscale Funnel/Serve on the host proxies to it (docs/TAILSCALE.md)
+# - Credentials via environment / .env only — never baked into the image
+# - Resource limits + restart policy + graceful shutdown window
+#
+# Usage:
+#   docker compose up -d --build
+#   # HTTP transport (authenticated OAuth) is the Compose default command;
+#   # set MCP_HTTP_ENABLED=true + MCP_PUBLIC_BASE_URL in .env first,
+#   # otherwise the container exits fail-closed by design.
 services:
   bridge:
-    build: .
-    # stdio is the default transport; override command for HTTP:
-    # command: ["huffaker-slack-bridge", "serve", "--transport", "http"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: huffaker-slack-bridge:local
+    container_name: huffaker-slack-bridge
+    restart: unless-stopped
+    command: ["huffaker-slack-bridge", "serve", "--transport", "http"]
     environment:
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
       SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
       SLACK_ALLOWED_CHANNELS: ${SLACK_ALLOWED_CHANNELS:-}
+      SLACK_ALLOWED_WORKSPACES: ${SLACK_ALLOWED_WORKSPACES:-}
+      SLACK_BOT_USER_ID: ${SLACK_BOT_USER_ID:-}
       BRIDGE_ENABLED: ${BRIDGE_ENABLED:-true}
+      BRIDGE_DATABASE_PATH: /data/huffaker_slack_bridge.db
       MCP_HTTP_ENABLED: ${MCP_HTTP_ENABLED:-false}
       MCP_AUTH_MODE: ${MCP_AUTH_MODE:-oauth}
       MCP_PUBLIC_BASE_URL: ${MCP_PUBLIC_BASE_URL:-}
       MCP_BEARER_TOKEN: ${MCP_BEARER_TOKEN:-}
+      MCP_OAUTH_CLIENT_ID: ${MCP_OAUTH_CLIENT_ID:-}
+      MCP_OAUTH_CLIENT_SECRET: ${MCP_OAUTH_CLIENT_SECRET:-}
     volumes:
       - bridge-data:/data
-    # Minimal exposure: loopback only. Terminate TLS at your tunnel /
-    # reverse proxy and set MCP_PUBLIC_BASE_URL (see docs/DEPLOYMENT.md).
-    # Never publish unauthenticated.
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${MCP_HTTP_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-m", "huffaker_slack_bridge.healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   bridge-data:
+    name: huffaker-slack-bridge-data

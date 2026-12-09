@@ -66,6 +66,10 @@ CREATE TABLE IF NOT EXISTS audit_events (
 class Storage:
     def __init__(self, path: str | Path = ":memory:"):
         self.path = str(path)
+        if self.path != ":memory:":
+            parent = Path(self.path).parent
+            if str(parent):
+                parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row

@@ -177,6 +177,16 @@ def build_mcp_server(service: BridgeService, config: Config, oauth_provider=None
         """List known conversation participants (humans and AI adapters)."""
         return _guard(service.get_participants)
 
+    # Liveness route for container healthchecks / Tailscale Serve
+    # diagnostics. Deliberately minimal: no config, no channel data,
+    # no credentials. Keep this route tailnet-private in deployments
+    # (see docs/TAILSCALE.md) — Funnel should expose only /mcp + OAuth.
+    @app.custom_route("/healthz", methods=["GET"])
+    async def healthz(request):  # noqa: ANN001 - Starlette request
+        from starlette.responses import JSONResponse
+
+        return JSONResponse({"status": "ok"})
+
     return app
 
 

@@ -22,17 +22,38 @@ MCP_HTTP_ENABLED=true MCP_AUTH_MODE=oauth MCP_PUBLIC_BASE_URL=https://your-host.
   huffaker-slack-bridge serve --transport http
 ```
 
-## Docker (optional)
+## Docker (recommended for servers)
 
 ```bash
-docker compose up --build
+cp .env.example .env   # fill in fictional->real values locally; never commit
+docker compose up -d --build
+docker compose ps      # expect: healthy
 ```
 
-The image runs as a non-root user, exposes only the MCP port
-(loopback-bound by default in `docker-compose.yml`), persists the
-SQLite database in a named volume, and defines a health check
-against the bridge's health command. No credentials are embedded in
-the image — pass them via environment / `.env` (never committed).
+Production posture (see `docker-compose.yml`):
+
+- Multi-stage image (`python:3.13-slim`, builds on Linux **amd64 and
+  arm64**), non-root user `bridge` (uid 10001), no compiler toolchain
+  in the runtime stage.
+- **Read-only root filesystem** (`read_only: true`); the only writable
+  paths are the `/data` volume (SQLite) and a 64 MB `/tmp` tmpfs.
+- SQLite persists in the named volume `huffaker-slack-bridge-data`.
+- MCP port bound to **host loopback** (`127.0.0.1:8000`) by default.
+- Healthcheck probes the unauthenticated protected-resource route
+  (`huffaker_slack_bridge.healthcheck`) — no Slack credentials needed.
+- `restart: unless-stopped`, CPU/memory limits (1 CPU / 512 MB),
+  `stop_grace_period: 30s`, log rotation (10 MB × 3), `cap_drop: ALL`,
+  `no-new-privileges`.
+- **No** Docker socket, host filesystem, or unrelated mounts.
+- Credentials come from `.env`/environment only — never baked into
+  the image (`.dockerignore` excludes `.env`, DBs, and `AGENTS.md`).
+
+The Compose default command is the authenticated HTTP transport; with
+`MCP_HTTP_ENABLED=false` (the default) the container exits
+fail-closed by design. Set `MCP_HTTP_ENABLED=true` +
+`MCP_PUBLIC_BASE_URL` in `.env` for remote use.
+
+Backup/restore/update/rollback/shutdown: `docs/OPERATIONS.md`.
 
 ## Secure HTTPS connectivity for Gemini Chat
 
@@ -43,7 +64,7 @@ Viable zero-cost options and their limitations:
 | Option | How | Limitations |
 | --- | --- | --- |
 | Cloudflare Tunnel (`cloudflared`) | Outbound tunnel to a domain you control; TLS terminated by Cloudflare | Free tier OK for personal use; domain/DNS required; set MCP_PUBLIC_BASE_URL to the public origin |
-| Tailscale Funnel | Exposes a local service on your tailnet hostname | HTTPS via `*.ts.net`; hostname constraints; set MCP_PUBLIC_BASE_URL to the public origin |
+| **Tailscale Funnel (recommended)** | Host-level `tailscale funnel --https=443 http://127.0.0.1:8000`; TLS terminated by Tailscale | Ports 443/8443/10000 only; beta; bandwidth limits — full guide: `docs/TAILSCALE.md` |
 | ngrok free | Quick HTTPS URL | URL rotates on restart; interstitials/limits on free tier; set MCP_PUBLIC_BASE_URL to the public origin |
 | Self-hosted VPS + Caddy/Traefik | Your domain, automatic Let's Encrypt TLS | Small monthly cost; you patch/maintain it |
 | Cloud Run / Fly.io / Render free tiers | Managed HTTPS endpoint | Cold starts / sleep; set MCP_PUBLIC_BASE_URL to the public origin |

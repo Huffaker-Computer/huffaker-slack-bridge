@@ -1,20 +1,40 @@
-FROM python:3.13-slim
-
-ENV PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    BRIDGE_DATABASE_PATH=/data/huffaker_slack_bridge.db
-
-WORKDIR /app
+# syntax=docker/dockerfile:1
+# Huffaker Slack Bridge — production image (Linux amd64 + arm64).
+# Multi-stage: build wheels in a builder stage, run from a slim
+# runtime with no compiler toolchain and no source-tree extras.
+FROM python:3.13-slim AS builder
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /build
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install . && useradd --create-home --uid 10001 bridge \
+RUN pip wheel --wheel-dir /wheels .
+
+FROM python:3.13-slim AS runtime
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    BRIDGE_DATABASE_PATH=/data/huffaker_slack_bridge.db \
+    MCP_HTTP_HOST=0.0.0.0 \
+    MCP_HTTP_PORT=8000
+
+# Non-root runtime user; /data is the only writable operational path.
+RUN groupadd --system --gid 10001 bridge \
+    && useradd --system --uid 10001 --gid bridge --home-dir /nonexistent --no-create-home bridge \
     && mkdir -p /data && chown bridge:bridge /data
+
+WORKDIR /app
+COPY --from=builder /wheels /wheels
+RUN pip install --no-index --find-links /wheels . && rm -rf /wheels
 
 USER bridge
 VOLUME ["/data"]
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD python -c "import os,sys; sys.exit(0 if os.path.exists(os.environ.get('BRIDGE_DATABASE_PATH','/data/huffaker_slack_bridge.db')) else 1)"
+# Liveness probe: hits the unauthenticated protected-resource route
+# (or /healthz) — no Slack credentials needed. See healthcheck.py.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["python", "-m", "huffaker_slack_bridge.healthcheck"]
 
+# Default: stdio MCP (local clients). Compose overrides to HTTP.
 CMD ["huffaker-slack-bridge", "serve", "--transport", "stdio"]

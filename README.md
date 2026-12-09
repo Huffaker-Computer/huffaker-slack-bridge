@@ -66,6 +66,12 @@ python3.12 -m venv ~/.venvs/huffaker-slack-bridge
 ~/.venvs/huffaker-slack-bridge/bin/pip install -e ".[dev]"
 ```
 
+Or with Docker (non-root, read-only rootfs, loopback-bound, healthchecked):
+
+```bash
+docker compose up -d --build
+```
+
 ```bash
 git clone https://github.com/Huffaker-Computer/huffaker-slack-bridge.git
 cd huffaker-slack-bridge
@@ -110,6 +116,8 @@ Never commit `.env` — it is covered by `.gitignore`.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — native/Docker hosting, HTTPS options
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 - [docs/LIVE_INTEGRATION_CHECKLIST.md](docs/LIVE_INTEGRATION_CHECKLIST.md) — step-by-step live setup
+- [docs/TAILSCALE.md](docs/TAILSCALE.md) — Tailscale Serve (private) vs Funnel (public) deployment
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — backup, restore, update, rollback, emergency shutdown
 
 ## Development
 
